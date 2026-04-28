@@ -40,19 +40,23 @@ let parsedMission = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function pickNumber(prompt, keywords, fallback) {
-  for (const key of keywords) {
-    const withUnit = new RegExp(`${key}[^0-9]{0,6}(\\d{1,4})\\s*(公里|km|架|个)?`, "i");
-    const match = prompt.match(withUnit);
-    if (match) return Number(match[1]);
+function matchNumber(prompt, patterns, fallback) {
+  for (const pattern of patterns) {
+    const match = prompt.match(pattern);
+    if (match) {
+      return Number(match[1]);
+    }
   }
-  const generic = prompt.match(/(\d{1,4})/);
-  return generic ? Number(generic[1]) : fallback;
+  return fallback;
 }
 
 function extractLineName(prompt) {
-  const lineMatch = prompt.match(/([\w\u4e00-\u9fa5-]{2,30}(?:kV|KV)?[\w\u4e00-\u9fa5-]{0,20}线)/i);
-  return lineMatch ? lineMatch[1] : "220kV 东江主干线";
+  const preferred = prompt.match(/(?:对|针对)\s*([\w\u4e00-\u9fa5-]{2,40}?线)/i);
+  if (preferred) {
+    return preferred[1];
+  }
+  const fallback = prompt.match(/([\w\u4e00-\u9fa5-]{2,40}?线)/i);
+  return fallback ? fallback[1] : "220kV东江主干线";
 }
 
 function extractFocus(prompt) {
@@ -63,9 +67,37 @@ function extractFocus(prompt) {
 
 function parseMissionFromPrompt(prompt) {
   const lineName = extractLineName(prompt);
-  const distance = Math.max(10, pickNumber(prompt, ["长度", "里程", "全长", "公里"], 128));
-  const dockCount = Math.max(1, pickNumber(prompt, ["机巢", "站点"], 3));
-  const droneCount = Math.max(1, pickNumber(prompt, ["无人机", "航机"], 9));
+  const distance = Math.max(
+    10,
+    matchNumber(
+      prompt,
+      [
+        /(?:全长|长度|里程)\s*[:：]?\s*(\d{1,4})\s*(?:公里|km|KM)/,
+        /(\d{1,4})\s*(?:公里|km|KM)/,
+      ],
+      128
+    )
+  );
+  const dockCount = Math.max(
+    1,
+    matchNumber(
+      prompt,
+      [/(?:机巢|站点)\s*[:：]?\s*(\d{1,3})\s*个?/, /调用\s*(\d{1,3})\s*个?\s*(?:机巢|站点)/],
+      3
+    )
+  );
+  const droneCount = Math.max(
+    1,
+    matchNumber(
+      prompt,
+      [
+        /(?:单兵无人机|无人机|航机)\s*[:：]?\s*(\d{1,3})\s*架?/,
+        /(\d{1,3})\s*架?\s*(?:单兵无人机|无人机|航机)/,
+        /调用\s*(\d{1,3})\s*架?\s*(?:单兵无人机|无人机|航机)/,
+      ],
+      9
+    )
+  );
   const focus = extractFocus(prompt);
 
   return {
@@ -79,7 +111,7 @@ function parseMissionFromPrompt(prompt) {
 }
 
 function renderParsedMission(mission) {
-  llmSummaryEl.textContent = `已识别任务：${mission.lineName}，全长 ${mission.distance}km，机巢 ${mission.dockCount} 个，无人机 ${mission.droneCount} 架。`;
+  llmSummaryEl.textContent = `请对${mission.lineName}执行整线，全长 ${mission.distance}km，机巢 ${mission.dockCount}个，单兵无人机 ${mission.droneCount} 架。`;
   const tags = [
     `线路：${mission.lineName}`,
     `里程：${mission.distance}km`,

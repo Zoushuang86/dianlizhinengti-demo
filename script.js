@@ -1,17 +1,28 @@
-const steps = [
-  "接收整条线路巡检指令",
-  "自动调度机巢并校验设备状态",
-  "拆分单兵巡检任务并分配无人机",
-  "基于覆盖范围计算最优航线",
-  "剔除冗余航迹并下发飞行计划",
-  "多源感知实时回传巡检数据",
-  "AI 识别隐患缺陷并风险分级",
-  "自动生成并推送完整巡检报告",
+const workflowConfig = [
+  { title: "接收整条线路巡检指令", detail: "已接收调度中心整线巡检任务。" },
+  { title: "自动调度机巢并校验设备状态", detail: "机巢、无人机、电池与载荷健康检查中。" },
+  { title: "拆分单兵巡检任务并分配无人机", detail: "按线路分段与优先级自动生成单兵任务。" },
+  { title: "基于覆盖范围计算最优航线", detail: "结合线路走向、地形与禁飞区进行路径优化。" },
+  { title: "剔除冗余航迹并下发飞行计划", detail: "通过轨迹重叠分析减少重复巡检。" },
+  { title: "多源感知实时回传巡检数据", detail: "视频、红外、点云与定位数据并发回传。" },
+  { title: "AI 识别隐患缺陷并风险分级", detail: "自动识别缺陷并输出风险等级。" },
+  { title: "自动生成并推送完整巡检报告", detail: "闭环生成报告并推送运维系统。" },
 ];
 
-const workflowEl = document.getElementById("workflow");
+const streamTemplates = [
+  { name: "可见光视频", value: "0 帧", trend: "等待数据" },
+  { name: "红外温度", value: "-- ℃", trend: "等待数据" },
+  { name: "激光点云", value: "0 点", trend: "等待数据" },
+  { name: "RTK 定位", value: "--", trend: "等待数据" },
+];
+
+const workflowCards = document.getElementById("workflowCards");
+const streamCards = document.getElementById("streamCards");
 const taskTable = document.getElementById("taskTable");
 const reportEl = document.getElementById("report");
+const currentStepEl = document.getElementById("currentStep");
+const overallProgressEl = document.getElementById("overallProgress");
+const overallBarEl = document.getElementById("overallBar");
 
 const activeDronesEl = document.getElementById("activeDrones");
 const etaEl = document.getElementById("eta");
@@ -20,16 +31,74 @@ const defectsEl = document.getElementById("defects");
 
 const startBtn = document.getElementById("startBtn");
 
-steps.forEach((step) => {
-  const li = document.createElement("li");
-  li.textContent = step;
-  workflowEl.appendChild(li);
-});
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function initWorkflowCards() {
+  workflowCards.innerHTML = workflowConfig
+    .map(
+      (step, idx) => `<article class="wf-card" data-step="${idx}">
+        <div class="wf-top">
+          <h3>${idx + 1}. ${step.title}</h3>
+          <span class="badge pending">待执行</span>
+        </div>
+        <p class="wf-detail">${step.detail}</p>
+        <p class="wf-meta">状态更新时间：--</p>
+      </article>`
+    )
+    .join("");
+}
+
+function initStreamCards() {
+  streamCards.innerHTML = streamTemplates
+    .map(
+      (item, idx) => `<article class="stream-card" data-stream="${idx}">
+        <h3>${item.name}</h3>
+        <p class="stream-value">${item.value}</p>
+        <p class="stream-trend">${item.trend}</p>
+      </article>`
+    )
+    .join("");
+}
+
+function updateStepStatus(index, status, detail) {
+  const card = workflowCards.querySelector(`[data-step="${index}"]`);
+  if (!card) return;
+  const badge = card.querySelector(".badge");
+  const detailEl = card.querySelector(".wf-detail");
+  const metaEl = card.querySelector(".wf-meta");
+
+  card.classList.remove("active", "done", "error");
+  badge.className = `badge ${status}`;
+
+  if (status === "running") {
+    card.classList.add("active");
+    badge.textContent = "执行中";
+  } else if (status === "done") {
+    card.classList.add("done");
+    badge.textContent = "已完成";
+  } else if (status === "error") {
+    card.classList.add("error");
+    badge.textContent = "异常";
+  } else {
+    badge.textContent = "待执行";
+  }
+
+  if (detail) {
+    detailEl.textContent = detail;
+  }
+  metaEl.textContent = `状态更新时间：${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
+}
+
+function updateOverallProgress(doneCount) {
+  const percent = Math.round((doneCount / workflowConfig.length) * 100);
+  overallProgressEl.textContent = `${percent}%`;
+  overallBarEl.style.width = `${percent}%`;
+}
 
 function planTasks(docks, drones, distance) {
   const total = Math.max(1, drones);
   const kmPerDrone = (distance / total).toFixed(1);
-  const tasks = Array.from({ length: total }, (_, i) => {
+  return Array.from({ length: total }, (_, i) => {
     const drone = `UAV-${String(i + 1).padStart(2, "0")}`;
     const dock = `机巢-${(i % docks) + 1}`;
     return {
@@ -40,7 +109,6 @@ function planTasks(docks, drones, distance) {
       ai: "待识别",
     };
   });
-  return tasks;
 }
 
 function renderTasks(tasks) {
@@ -57,8 +125,30 @@ function renderTasks(tasks) {
     .join("");
 }
 
+function updateStreams(stepIndex, defects) {
+  const updates = [
+    ["420 帧", "稳定回传 24fps"],
+    [`${35 + stepIndex} ℃`, "温度差分模型运行中"],
+    [`${(stepIndex + 1) * 6200} 点`, "点云拼接完成"],
+    ["RTK FIX", "厘米级定位稳定"],
+  ];
+
+  streamCards.querySelectorAll(".stream-card").forEach((card, idx) => {
+    const valueEl = card.querySelector(".stream-value");
+    const trendEl = card.querySelector(".stream-trend");
+    const [value, trend] = updates[idx];
+    valueEl.textContent = value;
+    trendEl.textContent = stepIndex >= 5 ? trend : "等待数据";
+    if (stepIndex >= 5) {
+      card.classList.add("live");
+    }
+    if (idx === 1 && stepIndex >= 6) {
+      trendEl.textContent = `发现 ${Math.max(1, Math.floor(defects * 0.3))} 处温升异常`;
+    }
+  });
+}
+
 function updateReport({ lineName, distance, defects, eta, trimRate, tasks }) {
-  const levels = ["一般", "关注", "紧急"];
   reportEl.textContent = `【电力线路智能巡检报告】\n
 线路：${lineName}\n总里程：${distance} km\n执行无人机：${tasks.length} 架\n预计完成时间：${eta}\n冗余航迹剔除率：${trimRate}\n识别缺陷总数：${defects}\n
 缺陷分级建议：\n- 一般缺陷：${Math.max(1, Math.floor(defects * 0.5))} 项\n- 关注缺陷：${Math.max(1, Math.floor(defects * 0.3))} 项\n- 紧急缺陷：${Math.max(0, defects - Math.floor(defects * 0.8))} 项\n
@@ -67,6 +157,12 @@ function updateReport({ lineName, distance, defects, eta, trimRate, tasks }) {
 }
 
 async function runDemo() {
+  startBtn.disabled = true;
+  startBtn.textContent = "巡检执行中...";
+
+  initWorkflowCards();
+  initStreamCards();
+
   const lineName = document.getElementById("lineName").value;
   const distance = Number(document.getElementById("distance").value);
   const docks = Number(document.getElementById("dockCount").value);
@@ -81,12 +177,20 @@ async function runDemo() {
 
   activeDronesEl.textContent = tasks.length;
   etaEl.textContent = eta;
-  trimRateEl.textContent = trimRate;
+  trimRateEl.textContent = "0%";
   defectsEl.textContent = "0";
 
-  const items = Array.from(workflowEl.querySelectorAll("li"));
-  for (let i = 0; i < items.length; i += 1) {
-    items[i].classList.add("active");
+  for (let i = 0; i < workflowConfig.length; i += 1) {
+    const stepTitle = workflowConfig[i].title;
+    currentStepEl.textContent = stepTitle;
+    updateStepStatus(i, "running");
+
+    if (i === 1) {
+      updateStepStatus(i, "running", `已完成 ${docks} 个机巢健康检查，全部可用。`);
+    }
+    if (i === 2) {
+      updateStepStatus(i, "running", `已拆分 ${tasks.length} 个单兵任务并下发。`);
+    }
     if (i >= 3) {
       tasks.forEach((task, idx) => {
         if (i === 3) task.route = idx % 2 ? "规划完成" : "规划中";
@@ -96,17 +200,32 @@ async function runDemo() {
       });
       renderTasks(tasks);
     }
+
+    if (i >= 4) {
+      trimRateEl.textContent = `${Math.round(((i - 3) / 2) * Number(trimRate.replace("%", "")))}%`;
+    }
+
+    if (i >= 5) {
+      updateStreams(i, defects);
+    }
+
     if (i >= 6) {
       defectsEl.textContent = defects;
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    items[i].classList.remove("active");
-    items[i].classList.add("done");
+
+    await sleep(650);
+    updateStepStatus(i, "done", `阶段完成：${stepTitle}`);
+    updateOverallProgress(i + 1);
   }
 
+  trimRateEl.textContent = trimRate;
   updateReport({ lineName, distance, defects, eta, trimRate, tasks });
+  currentStepEl.textContent = "全部流程完成";
+  startBtn.disabled = false;
+  startBtn.textContent = "重新执行巡检";
 }
 
-startBtn.addEventListener("click", () => {
-  runDemo();
-});
+initWorkflowCards();
+initStreamCards();
+
+startBtn.addEventListener("click", runDemo);

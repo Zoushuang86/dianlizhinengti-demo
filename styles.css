@@ -1,0 +1,154 @@
+:root {
+  --bg: #0b1020;
+  --panel: #141b34;
+  --line: #293250;
+  --text: #eaf1ff;
+  --accent: #2dc2ff;
+  --ok: #44d07a;
+}
+
+* {
+  box-sizing: border-box;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at top, #162444 0, var(--bg) 52%);
+  color: var(--text);
+}
+
+main {
+  max-width: 1100px;
+  margin: 1rem auto 2rem;
+  padding: 0 1rem;
+}
+
+.hero {
+  max-width: 1100px;
+  margin: 1rem auto;
+  padding: 1.2rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.hero h1 {
+  margin: 0;
+}
+
+.hero p {
+  margin: 0.4rem 0 0;
+  color: #bcd4ff;
+}
+
+button {
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #1cb4ff, #2563eb);
+  color: white;
+  padding: 0.8rem 1.2rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.panel {
+  background: color-mix(in oklab, var(--panel), black 8%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.8rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+input {
+  border-radius: 8px;
+  border: 1px solid #3f4f77;
+  background: #101936;
+  color: var(--text);
+  padding: 0.6rem;
+}
+
+#workflow {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+#workflow li {
+  border-left: 3px solid #3f5ba4;
+  padding: 0.35rem 0.6rem;
+  background: #111a37;
+}
+
+#workflow li.active {
+  border-left-color: var(--accent);
+  background: #11244b;
+}
+
+#workflow li.done {
+  border-left-color: var(--ok);
+  opacity: 0.85;
+}
+
+.kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+.kpi article {
+  padding: 0.7rem;
+  border-radius: 10px;
+  border: 1px solid #30416f;
+  background: #101936;
+}
+
+.kpi h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #96b8ff;
+}
+
+.kpi p {
+  margin: 0.25rem 0 0;
+  font-size: 1.3rem;
+  font-weight: bold;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+th,
+td {
+  padding: 0.55rem;
+  border-bottom: 1px solid #2c3d68;
+  text-align: left;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  background: #0c142d;
+  border-radius: 10px;
+  border: 1px solid #27385f;
+  padding: 0.8rem;
+  line-height: 1.4;
+}

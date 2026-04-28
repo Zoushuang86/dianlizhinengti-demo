@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>电力无人机线路巡检智能体 Demo</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div>
+        <h1>电力无人机线路巡检智能体</h1>
+        <p>
+          深度融合 AI 智算与多源感知，实现“指令下达→机巢调度→航线规划→智能识别→报告推送”的全流程自动化巡检。
+        </p>
+      </div>
+      <button id="startBtn">启动整线巡检</button>
+    </header>
+
+    <main>
+      <section class="panel">
+        <h2>巡检任务输入（LLM 一句话）</h2>
+        <label>
+          指令输入
+          <textarea
+            id="llmPrompt"
+            rows="3"
+            placeholder="例如：请对220kV东江主干线执行整线巡检，长度128公里，调用3个机巢和9架无人机，重点排查绝缘子与树障。"
+          >请对220kV东江主干线执行整线巡检，长度128公里，调用3个机巢和9架无人机，重点排查绝缘子与树障。</textarea>
+        </label>
+        <div class="llm-actions">
+          <button id="parseBtn" class="ghost">解析任务</button>
+          <p id="llmSummary">等待解析...</p>
+        </div>
+        <div id="taskTags" class="task-tags"></div>
+      </section>
+
+      <section class="panel">
+        <h2>AI 工作流引擎（动态态势）</h2>
+        <div class="engine-head">
+          <p>当前阶段：<strong id="currentStep">待启动</strong></p>
+          <p>总体进度：<strong id="overallProgress">0%</strong></p>
+        </div>
+        <div class="progress-track">
+          <div id="overallBar" class="progress-bar"></div>
+        </div>
+        <div id="workflowCards" class="workflow-cards"></div>
+      </section>
+
+      <section class="panel">
+        <h2>实时调度与识别</h2>
+        <div class="kpi">
+          <article><h3>执行无人机</h3><p id="activeDrones">0</p></article>
+          <article><h3>预计耗时</h3><p id="eta">--</p></article>
+          <article><h3>冗余航迹剔除率</h3><p id="trimRate">--</p></article>
+          <article><h3>识别缺陷数</h3><p id="defects">0</p></article>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>无人机</th>
+              <th>机巢</th>
+              <th>单兵任务</th>
+              <th>航线状态</th>
+              <th>AI 识别结果</th>
+            </tr>
+          </thead>
+          <tbody id="taskTable"></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>多源回传速览</h2>
+        <div id="streamCards" class="stream-cards"></div>
+      </section>
+
+      <section class="panel">
+        <h2>自动报告预览</h2>
+        <pre id="report">等待巡检任务执行...</pre>
+      </section>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>

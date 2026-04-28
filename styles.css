@@ -49,9 +49,14 @@ button {
   border-radius: 10px;
   background: linear-gradient(90deg, #1cb4ff, #2563eb);
   color: white;
-  padding: 0.8rem 1.2rem;
-  font-size: 1rem;
+  padding: 0.7rem 1.1rem;
+  font-size: 0.95rem;
   cursor: pointer;
+}
+
+button.ghost {
+  background: #132548;
+  border: 1px solid #2f4e87;
 }
 
 button:disabled {
@@ -67,24 +72,52 @@ button:disabled {
   margin-top: 1rem;
 }
 
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 0.8rem;
-}
-
 label {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
 }
 
-input {
+input,
+textarea {
   border-radius: 8px;
   border: 1px solid #3f4f77;
   background: #101936;
   color: var(--text);
-  padding: 0.6rem;
+  padding: 0.7rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.llm-actions {
+  margin-top: 0.7rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.llm-actions p {
+  margin: 0;
+  color: #bcd0ff;
+}
+
+.task-tags {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tag {
+  background: #122245;
+  border: 1px solid #2c4b86;
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.83rem;
+  color: #c8dbff;
 }
 
 .engine-head {

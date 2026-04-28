@@ -23,6 +23,9 @@ const reportEl = document.getElementById("report");
 const currentStepEl = document.getElementById("currentStep");
 const overallProgressEl = document.getElementById("overallProgress");
 const overallBarEl = document.getElementById("overallBar");
+const llmPromptEl = document.getElementById("llmPrompt");
+const llmSummaryEl = document.getElementById("llmSummary");
+const taskTagsEl = document.getElementById("taskTags");
 
 const activeDronesEl = document.getElementById("activeDrones");
 const etaEl = document.getElementById("eta");
@@ -30,8 +33,62 @@ const trimRateEl = document.getElementById("trimRate");
 const defectsEl = document.getElementById("defects");
 
 const startBtn = document.getElementById("startBtn");
+const parseBtn = document.getElementById("parseBtn");
+
+let isRunning = false;
+let parsedMission = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function pickNumber(prompt, keywords, fallback) {
+  for (const key of keywords) {
+    const withUnit = new RegExp(`${key}[^0-9]{0,6}(\\d{1,4})\\s*(公里|km|架|个)?`, "i");
+    const match = prompt.match(withUnit);
+    if (match) return Number(match[1]);
+  }
+  const generic = prompt.match(/(\d{1,4})/);
+  return generic ? Number(generic[1]) : fallback;
+}
+
+function extractLineName(prompt) {
+  const lineMatch = prompt.match(/([\w\u4e00-\u9fa5-]{2,30}(?:kV|KV)?[\w\u4e00-\u9fa5-]{0,20}线)/i);
+  return lineMatch ? lineMatch[1] : "220kV 东江主干线";
+}
+
+function extractFocus(prompt) {
+  const focusMap = ["绝缘子", "树障", "导线异物", "金具", "通道", "杆塔", "温升", "覆冰"];
+  const hits = focusMap.filter((k) => prompt.includes(k));
+  return hits.length ? hits : ["绝缘子", "树障"];
+}
+
+function parseMissionFromPrompt(prompt) {
+  const lineName = extractLineName(prompt);
+  const distance = Math.max(10, pickNumber(prompt, ["长度", "里程", "全长", "公里"], 128));
+  const dockCount = Math.max(1, pickNumber(prompt, ["机巢", "站点"], 3));
+  const droneCount = Math.max(1, pickNumber(prompt, ["无人机", "航机"], 9));
+  const focus = extractFocus(prompt);
+
+  return {
+    lineName,
+    distance,
+    dockCount,
+    droneCount,
+    focus,
+    raw: prompt,
+  };
+}
+
+function renderParsedMission(mission) {
+  llmSummaryEl.textContent = `已识别任务：${mission.lineName}，全长 ${mission.distance}km，机巢 ${mission.dockCount} 个，无人机 ${mission.droneCount} 架。`;
+  const tags = [
+    `线路：${mission.lineName}`,
+    `里程：${mission.distance}km`,
+    `机巢：${mission.dockCount}`,
+    `无人机：${mission.droneCount}`,
+    `重点排查：${mission.focus.join("、")}`,
+  ];
+  taskTagsEl.innerHTML = tags.map((tag) => `<span class="tag">${tag}</span>`).join("");
+}
 
 function initWorkflowCards() {
   workflowCards.innerHTML = workflowConfig
@@ -95,16 +152,17 @@ function updateOverallProgress(doneCount) {
   overallBarEl.style.width = `${percent}%`;
 }
 
-function planTasks(docks, drones, distance) {
+function planTasks(docks, drones, distance, focus) {
   const total = Math.max(1, drones);
   const kmPerDrone = (distance / total).toFixed(1);
   return Array.from({ length: total }, (_, i) => {
     const drone = `UAV-${String(i + 1).padStart(2, "0")}`;
     const dock = `机巢-${(i % docks) + 1}`;
+    const focusItem = focus[i % focus.length];
     return {
       drone,
       dock,
-      mission: `巡检 ${kmPerDrone}km 区段`,
+      mission: `巡检 ${kmPerDrone}km（重点:${focusItem}）`,
       route: "待起飞",
       ai: "待识别",
     };
@@ -148,32 +206,38 @@ function updateStreams(stepIndex, defects) {
   });
 }
 
-function updateReport({ lineName, distance, defects, eta, trimRate, tasks }) {
+function updateReport({ lineName, distance, defects, eta, trimRate, tasks, focus }) {
   reportEl.textContent = `【电力线路智能巡检报告】\n
-线路：${lineName}\n总里程：${distance} km\n执行无人机：${tasks.length} 架\n预计完成时间：${eta}\n冗余航迹剔除率：${trimRate}\n识别缺陷总数：${defects}\n
+线路：${lineName}\n总里程：${distance} km\n执行无人机：${tasks.length} 架\n预计完成时间：${eta}\n冗余航迹剔除率：${trimRate}\n重点排查项：${focus.join("、")}\n识别缺陷总数：${defects}\n
 缺陷分级建议：\n- 一般缺陷：${Math.max(1, Math.floor(defects * 0.5))} 项\n- 关注缺陷：${Math.max(1, Math.floor(defects * 0.3))} 项\n- 紧急缺陷：${Math.max(0, defects - Math.floor(defects * 0.8))} 项\n
 调度策略：\n1. 机巢协同并行放飞，覆盖全线路。\n2. AI 动态修正航线，避开重复航迹。\n3. 高风险缺陷触发工单并推送运维班组。\n
 系统状态：巡检流程已闭环，报告自动推送完成。`;
 }
 
-async function runDemo() {
+function parseCurrentPrompt() {
+  const prompt = llmPromptEl.value.trim();
+  parsedMission = parseMissionFromPrompt(prompt || "请对220kV东江主干线执行整线巡检，长度128公里，调用3个机巢和9架无人机，重点排查绝缘子与树障。");
+  renderParsedMission(parsedMission);
+  return parsedMission;
+}
+
+async function runDemo(mission) {
+  if (isRunning) return;
+  isRunning = true;
   startBtn.disabled = true;
+  parseBtn.disabled = true;
   startBtn.textContent = "巡检执行中...";
 
   initWorkflowCards();
   initStreamCards();
 
-  const lineName = document.getElementById("lineName").value;
-  const distance = Number(document.getElementById("distance").value);
-  const docks = Number(document.getElementById("dockCount").value);
-  const drones = Number(document.getElementById("droneCount").value);
-
-  const tasks = planTasks(docks, drones, distance);
+  const { lineName, distance, dockCount, droneCount, focus } = mission;
+  const tasks = planTasks(dockCount, droneCount, distance, focus);
   renderTasks(tasks);
 
   const eta = `${Math.max(35, Math.round(distance / 2.4))} 分钟`;
-  const trimRate = `${Math.min(34, Math.max(12, Math.round(drones * 2.6)))}%`;
-  const defects = Math.max(2, Math.round(distance / 18 + drones / 3));
+  const trimRate = `${Math.min(34, Math.max(12, Math.round(droneCount * 2.6)))}%`;
+  const defects = Math.max(2, Math.round(distance / 18 + droneCount / 3));
 
   activeDronesEl.textContent = tasks.length;
   etaEl.textContent = eta;
@@ -186,7 +250,7 @@ async function runDemo() {
     updateStepStatus(i, "running");
 
     if (i === 1) {
-      updateStepStatus(i, "running", `已完成 ${docks} 个机巢健康检查，全部可用。`);
+      updateStepStatus(i, "running", `已完成 ${dockCount} 个机巢健康检查，全部可用。`);
     }
     if (i === 2) {
       updateStepStatus(i, "running", `已拆分 ${tasks.length} 个单兵任务并下发。`);
@@ -204,11 +268,9 @@ async function runDemo() {
     if (i >= 4) {
       trimRateEl.textContent = `${Math.round(((i - 3) / 2) * Number(trimRate.replace("%", "")))}%`;
     }
-
     if (i >= 5) {
       updateStreams(i, defects);
     }
-
     if (i >= 6) {
       defectsEl.textContent = defects;
     }
@@ -219,13 +281,21 @@ async function runDemo() {
   }
 
   trimRateEl.textContent = trimRate;
-  updateReport({ lineName, distance, defects, eta, trimRate, tasks });
+  updateReport({ lineName, distance, defects, eta, trimRate, tasks, focus });
   currentStepEl.textContent = "全部流程完成";
+
   startBtn.disabled = false;
+  parseBtn.disabled = false;
   startBtn.textContent = "重新执行巡检";
+  isRunning = false;
 }
 
 initWorkflowCards();
 initStreamCards();
+parseCurrentPrompt();
 
-startBtn.addEventListener("click", runDemo);
+parseBtn.addEventListener("click", parseCurrentPrompt);
+startBtn.addEventListener("click", async () => {
+  const mission = parseCurrentPrompt();
+  await runDemo(mission);
+});

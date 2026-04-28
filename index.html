@@ -19,25 +19,20 @@
 
     <main>
       <section class="panel">
-        <h2>巡检任务输入</h2>
-        <div class="grid-2">
-          <label>
-            线路名称
-            <input id="lineName" value="220kV 东江主干线" />
-          </label>
-          <label>
-            巡检总里程（km）
-            <input id="distance" type="number" value="128" />
-          </label>
-          <label>
-            机巢数量
-            <input id="dockCount" type="number" value="3" />
-          </label>
-          <label>
-            可用无人机数量
-            <input id="droneCount" type="number" value="9" />
-          </label>
+        <h2>巡检任务输入（LLM 一句话）</h2>
+        <label>
+          指令输入
+          <textarea
+            id="llmPrompt"
+            rows="3"
+            placeholder="例如：请对220kV东江主干线执行整线巡检，长度128公里，调用3个机巢和9架无人机，重点排查绝缘子与树障。"
+          >请对220kV东江主干线执行整线巡检，长度128公里，调用3个机巢和9架无人机，重点排查绝缘子与树障。</textarea>
+        </label>
+        <div class="llm-actions">
+          <button id="parseBtn" class="ghost">解析任务</button>
+          <p id="llmSummary">等待解析...</p>
         </div>
+        <div id="taskTags" class="task-tags"></div>
       </section>
 
       <section class="panel">
